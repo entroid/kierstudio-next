@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
-import { Send, X } from "lucide-react";
+import { Send, X, RotateCcw } from "lucide-react";
 import { useLanguage } from "./LanguageContext";
 import { asistenteAbierto, asistenteDerivado } from "@/lib/analytics";
 import {
@@ -30,26 +30,6 @@ type DatosEvento = {
 const EVENTO_ALTERNAR = "kier:alternar-asistente";
 
 /** Escoba: empezar de nuevo. No está en lucide, así que va dibujada. */
-function IconoEscoba({ size = 15 }: { size?: number }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.7}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      focusable="false"
-    >
-      <path d="M17.5 3.2 11.3 11" />
-      <path d="m11.3 11 3.6 3.4-4.4 4.2-3.4-3.7z" />
-      <path d="M8.2 15.6 6.6 20M10.7 17.3 9.6 21M12.8 17.2 12.9 20.6" />
-    </svg>
-  );
-}
 
 function leerEvento(bloque: string): { evento: string; datos: string } | null {
   let evento = "";
@@ -435,9 +415,9 @@ export function Asistente() {
               onClick={reiniciar}
               aria-label={textos.reiniciar}
               title={textos.reiniciar}
-              className="flex h-7 w-7 items-center justify-center rounded-lg border border-black/10 text-[#28292D]/55 transition-colors hover:border-[#28292D]/30 hover:bg-black/[0.03] hover:text-[#28292D] dark:border-white/15 dark:text-white/50 dark:hover:border-white/30 dark:hover:bg-white/[0.06] dark:hover:text-white cursor-pointer"
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-black/10 text-[#28292D]/55 transition-colors hover:border-[#28292D]/30 hover:bg-black/[0.03] hover:text-[#28292D] dark:border-white/15 dark:text-white/50 dark:hover:border-white/30 dark:hover:bg-white/[0.06] dark:hover:text-white cursor-pointer"
             >
-              <IconoEscoba size={14} />
+              <RotateCcw size={16} strokeWidth={2} />
             </button>
             <a
               href={enlaceWhatsApp()}
@@ -445,9 +425,9 @@ export function Asistente() {
               rel="noopener noreferrer"
               aria-label={textos.humano}
               title={textos.humano}
-              className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#25D366] text-white transition-colors hover:bg-[#1FB855]"
+              className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#25D366] text-white transition-colors hover:bg-[#1FB855]"
             >
-              <IconoWhatsApp className="h-3.5 w-3.5" />
+              <IconoWhatsApp className="h-4 w-4" />
             </a>
           </div>
         </div>
