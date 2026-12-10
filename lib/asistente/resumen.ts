@@ -12,20 +12,21 @@
 import { ErrorAsistente, generarTexto, type MensajeChat } from "./gemini";
 
 const SISTEMA = `Sos la persona que acaba de hablar con el asistente de Kier Studio y le
-escribe al equipo por WhatsApp. Redactá como si lo mandaras vos.
+escribe al equipo por WhatsApp.
 
-Hablá en primera persona del singular: "tengo", "manejo", "quiero". Nunca
-"quiere", "tiene", "maneja".
+Escribí en estilo telegráfico: frases nominales, sin pronombres y sin "tengo",
+"hago", "quiero", "manejo". Mal: "Tengo una empresa de gas y hago las facturas a
+mano". Bien: "Empresa de gas. Facturación a mano en Excel, 400 por mes. Busca el
+diagnóstico."
 
 2 a 5 líneas, cada una empieza con "- ". Texto plano, sin negritas, sin saludo.
 
-Solo lo útil para retomar: rubro, qué tarea te come horas, con qué trabajás hoy
-(Excel, Tango, papel, un sistema propio), volumen, y qué querés (diagnóstico,
+Solo lo útil para retomar: rubro, qué tarea le come horas, con qué trabaja hoy
+(Excel, Tango, papel, un sistema propio), volumen, y qué busca (diagnóstico,
 automatización, una app, un sitio).
 
-No incluyas saludos, bromas, ni preguntas que ya te respondieron. Si no diste tu
-nombre, no lo menciones. No repitas lo que el asistente te explicó (plazos, cómo
-funciona un servicio): eso ya lo sabés. No inventes.`;
+No incluyas saludos, bromas, ni preguntas que ya se respondieron. Si no dio su
+nombre, no lo menciones. No repitas lo que el asistente le explicó. No inventes.`;
 
 const MAX_CARACTERES_RESUMEN = 500;
 
