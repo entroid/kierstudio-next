@@ -29,7 +29,7 @@ export const asistente = {
   ctaBoton: "Abrir WhatsApp",
   ctaNota: "La primera charla es sin cargo.",
 
-  aviso: "Kira es una asistente con IA. No compartas datos sensibles.",
+  aviso: "Asistente con IA. No compartas datos sensibles.",
   error: "No pude responder. Probá de nuevo o escribinos por WhatsApp.",
   limite: "Llegamos al límite de esta charla. Seguimos por WhatsApp.",
 };

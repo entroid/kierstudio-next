@@ -26,7 +26,7 @@ export const asistente = {
   ctaBoton: "Open WhatsApp",
   ctaNota: "The first conversation is free.",
 
-  aviso: "Kira is an AI assistant. Don't share sensitive data.",
+  aviso: "AI assistant. Don't share sensitive data.",
   error: "I couldn't answer. Try again or message us on WhatsApp.",
   limite: "We reached the limit for this chat. Let's continue on WhatsApp.",
 };
