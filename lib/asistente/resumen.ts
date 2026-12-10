@@ -3,29 +3,32 @@
  *
  * Sin esto, el link de WhatsApp lleva solo el último mensaje: la persona del
  * equipo abre el chat sin saber quién es el cliente, qué contó ni qué quiere.
- * El resumen se genera con el mismo modelo y una llamada corta, solo cuando se
- * deriva. Si falla o tarda, cae en un resumen armado con los mensajes del
- * usuario: peor redacción, misma información.
+ *
+ * El texto lo escribe el cliente, no el asistente: es él quien manda el
+ * mensaje. Por eso va en primera persona, sin narrar lo que el bot respondió y
+ * sin aclarar qué datos faltan. Si el resumen dijera "un cliente cuyo nombre no
+ * figura", el que lo envía sería el bot, no la persona.
  */
 import { ErrorAsistente, generarTexto, type MensajeChat } from "./gemini";
 
-const SISTEMA = `Sos el asistente de Kier Studio. Tu tarea es resumir una conversación
-para que una persona del equipo la retome por WhatsApp sin haberla leído.
+const SISTEMA = `Sos la persona que acaba de hablar con el asistente de Kier Studio y le
+escribe al equipo por WhatsApp.
 
-Escribí entre 2 y 4 líneas, en español, en texto plano (sin markdown, sin listas,
-sin saludo, sin firmar).
+Escribí en estilo telegráfico: frases nominales, sin pronombres y sin "tengo",
+"hago", "quiero", "manejo". Mal: "Tengo una empresa de gas y hago las facturas a
+mano". Bien: "Empresa de gas. Facturación a mano en Excel, 400 por mes. Busca el
+diagnóstico."
 
-Incluí, solo si aparecieron en la conversación:
-- Nombre de la persona y datos de contacto (email, teléfono, empresa).
-- Qué quiere resolver o qué proyecto quiere discutir.
-- Datos concretos que haya dado: volumen, sistema que usa, plazos, tamaño del
-  equipo, presupuesto si lo mencionó.
-- Cualquier cosa que haya que saber antes de responderle.
+2 a 5 líneas, cada una empieza con "- ". Texto plano, sin negritas, sin saludo.
 
-No inventes nada. Si un dato no está, no lo menciones ni lo pongas como
-"desconocido". Empezá directamente por lo más importante: quién es y qué quiere.`;
+Solo lo útil para retomar: rubro, qué tarea le come horas, con qué trabaja hoy
+(Excel, Tango, papel, un sistema propio), volumen, y qué busca (diagnóstico,
+automatización, una app, un sitio).
 
-const MAX_CARACTERES_RESUMEN = 600;
+No incluyas saludos, bromas, ni preguntas que ya se respondieron. Si no dio su
+nombre, no lo menciones. No repitas lo que el asistente le explicó. No inventes.`;
+
+const MAX_CARACTERES_RESUMEN = 500;
 
 /**
  * Modelo del resumen, aparte del de la conversación: es una tarea de extracción,
@@ -34,20 +37,47 @@ const MAX_CARACTERES_RESUMEN = 600;
 const MODELO_RESUMEN =
   process.env.ASISTENTE_MODELO_RESUMEN || "gemini-3.5-flash-lite";
 
+/** Saludos y muletillas: no aportan nada al traspaso. */
+const RUIDO =
+  /^(hola|holi|buenas|buen día|buenas tardes|buenas noches|hey|qué tal|como va|cómo va|gracias|dale|ok|oka|listo|perfecto|jaja+|jeje+|sí|si|no|claro|genial|bárbaro)\b/i;
+
 function resumenDeRespaldo(mensajes: MensajeChat[]): string {
   const suyos = mensajes
     .filter((m) => m.rol === "user")
     .map((m) => m.texto.trim())
-    .filter(Boolean);
+    .filter((texto) => texto.length >= 20 && !RUIDO.test(texto));
 
-  return suyos.join(" · ").slice(0, MAX_CARACTERES_RESUMEN);
+  const elegidos = (suyos.length ? suyos : mensajes.filter((m) => m.rol === "user").map((m) => m.texto.trim()))
+    .slice(-4);
+
+  return elegidos
+    .map((texto) => `- ${texto.slice(0, 140)}`)
+    .join("\n")
+    .slice(0, MAX_CARACTERES_RESUMEN);
 }
 
 function transcripcion(mensajes: MensajeChat[]): string {
+  // Últimos 6 mensajes: el arranque suele ser saludo y el final es lo que
+  // importa. Menos texto también es menos latencia.
   return mensajes
-    .map((m) => `${m.rol === "user" ? "Cliente" : "Asistente"}: ${m.texto.trim()}`)
+    .slice(-6)
+    .map((m) => `${m.rol === "user" ? "Cliente" : "Asistente"}: ${m.texto.trim().slice(0, 300)}`)
+    .join("\n");
+}
+
+/**
+ * Deja solo las viñetas: el modelo se escapa con markdown aunque se le pida
+ * texto plano, y colapsar los saltos de línea rompería la lista.
+ */
+function limpiar(crudo: string): string {
+  return crudo
+    .replace(/\*\*|__|`/g, "")
+    .split("\n")
+    .map((linea) => linea.replace(/\s+/g, " ").trim())
+    .filter(Boolean)
+    .map((linea) => `- ${linea.replace(/^[-•*]\s*/, "")}`)
     .join("\n")
-    .slice(0, 6000);
+    .slice(0, MAX_CARACTERES_RESUMEN);
 }
 
 export async function resumirConversacion(mensajes: MensajeChat[]): Promise<string> {
@@ -61,20 +91,15 @@ export async function resumirConversacion(mensajes: MensajeChat[]): Promise<stri
     const crudo = await generarTexto({
       sistema: SISTEMA,
       mensajes: [{ rol: "user", texto: transcripcion(mensajes) }],
-      maxTokens: 260,
+      maxTokens: 200,
       temperature: 0.2,
       modelo: MODELO_RESUMEN,
       // Si tarda más que esto, el usuario está esperando un botón: mejor el
       // respaldo que una espera.
-      signal: AbortSignal.timeout(6000),
+      signal: AbortSignal.timeout(8000),
     });
 
-    const limpio = crudo
-      // El modelo se escapa con markdown aunque se le pida texto plano.
-      .replace(/\*\*|__|`/g, "")
-      .replace(/\s+/g, " ")
-      .trim()
-      .slice(0, MAX_CARACTERES_RESUMEN);
+    const limpio = limpiar(crudo);
     return limpio || respaldo;
   } catch (error) {
     if (!(error instanceof ErrorAsistente) || error.status !== 499) {

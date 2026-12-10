@@ -113,15 +113,20 @@ no hay memoria entre visitas ni entre dispositivos. No se guarda nada en el
 servidor.
 
 **Al derivar, el link de WhatsApp lleva un resumen de la charla completa**, no
-solo el último mensaje. Se genera con `gemini-3.5-flash-lite` (~3 s) y llega en
-un evento `enlace` después de que el botón ya apareció: si tarda o falla, queda
-un respaldo armado con los mensajes del usuario.
+solo el último mensaje. Va **en viñetas y sin pronombres ni conjugaciones**
+("Empresa de gas", no "Tengo una empresa de gas"): es el cliente quien envía el
+mensaje, y así ocupa menos y se lee de un vistazo. Se genera con
+`gemini-3.5-flash-lite` (~1 s) y llega en un evento `enlace` después de que el
+botón ya apareció: si tarda o falla, queda un respaldo armado con los mensajes
+útiles del usuario.
 
 Lo que recibe la persona del equipo:
 
-> Juan Pérez de Distribuidora Sur (juan@distrisur.com.ar) quiere automatizar la
-> carga manual de 800 facturas mensuales al sistema Tango, tarea que hoy hacen
-> dos personas. Pide que lo contacte alguien del equipo.
+> Hola, vengo del asistente del sitio.
+>
+> - Empresa de distribución de gas
+> - Facturación manual en Excel, 400 por mes
+> - Interés en el diagnóstico
 
 El texto viaja dentro de la URL de `wa.me`, así que queda en el historial del
 navegador del visitante. No pongas ahí nada que no le dirías por WhatsApp.

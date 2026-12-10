@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
-import { Send, X } from "lucide-react";
+import { Send, X, RotateCcw } from "lucide-react";
 import { useLanguage } from "./LanguageContext";
 import { asistenteAbierto, asistenteDerivado } from "@/lib/analytics";
 import {
@@ -11,6 +11,7 @@ import {
 } from "@/lib/asistente/limites";
 import { enlaceWhatsApp } from "@/lib/asistente/whatsapp";
 import { AVATAR, NOMBRE, ROL } from "@/lib/asistente/personalidad";
+import { IconoWhatsApp } from "@/components/IconoWhatsApp";
 
 type Mensaje = { rol: "user" | "assistant"; texto: string };
 
@@ -27,6 +28,8 @@ type DatosEvento = {
  * widget no necesita duplicar el control flotante.
  */
 const EVENTO_ALTERNAR = "kier:alternar-asistente";
+
+/** Escoba: empezar de nuevo. No está en lucide, así que va dibujada. */
 
 function leerEvento(bloque: string): { evento: string; datos: string } | null {
   let evento = "";
@@ -402,25 +405,29 @@ export function Asistente() {
           </button>
         </form>
 
-        <div className="mt-1.5 flex items-center justify-between gap-3">
-          <span className="font-archivo text-[0.625rem] text-[#28292D]/40 dark:text-white/30">
+        <div className="mt-1.5 flex items-center justify-between gap-2">
+          <span className="flex-1 font-archivo text-[0.625rem] leading-tight text-[#28292D]/40 dark:text-white/30">
             {textos.aviso}
           </span>
-          <div className="flex items-center gap-3">
+          <div className="flex shrink-0 items-center gap-1.5">
             <button
               type="button"
               onClick={reiniciar}
-              className="font-archivo text-[0.625rem] text-[#28292D]/50 dark:text-white/40 hover:text-[#D52169] dark:hover:text-[#D52169] transition-colors cursor-pointer"
+              aria-label={textos.reiniciar}
+              title={textos.reiniciar}
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-black/10 text-[#28292D]/55 transition-colors hover:border-[#28292D]/30 hover:bg-black/[0.03] hover:text-[#28292D] dark:border-white/15 dark:text-white/50 dark:hover:border-white/30 dark:hover:bg-white/[0.06] dark:hover:text-white cursor-pointer"
             >
-              {textos.reiniciar}
+              <RotateCcw size={16} strokeWidth={2} />
             </button>
             <a
               href={enlaceWhatsApp()}
               target="_blank"
               rel="noopener noreferrer"
-              className="font-archivo text-[0.625rem] text-[#28292D]/50 dark:text-white/40 hover:text-[#D52169] dark:hover:text-[#D52169] transition-colors"
+              aria-label={textos.humano}
+              title={textos.humano}
+              className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#25D366] text-white transition-colors hover:bg-[#1FB855]"
             >
-              {textos.humano}
+              <IconoWhatsApp className="h-4 w-4" />
             </a>
           </div>
         </div>
