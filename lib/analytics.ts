@@ -207,3 +207,34 @@ export function proyectoAbierto(proyecto: string) {
 export function salidaExterna(canal: Canal, origen: Origen) {
   capturar("salida_externa", { canal, origen });
 }
+
+/* --- Asistente web ------------------------------------------------------ */
+
+/**
+ * Se abrió el asistente. Es el denominador de la única pregunta que importa
+ * acá: de cada persona que lo abre, ¿cuántas terminan derivando a una persona?
+ *
+ * Una vez por sesión: abrir y cerrar el panel cinco veces no es cinco veces
+ * más interés.
+ */
+export function asistenteAbierto() {
+  const clave = "kier:asistente_abierto";
+  try {
+    if (sessionStorage.getItem(clave)) return;
+    sessionStorage.setItem(clave, "1");
+  } catch {
+    // Sin sessionStorage preferimos duplicar antes que perder el evento.
+  }
+  capturar("asistente_abierto");
+}
+
+/**
+ * El asistente derivó a WhatsApp. El numerador de la pregunta de arriba.
+ *
+ * No lleva propiedades a propósito: si el asistente deriva por no saber, por
+ * pedido explícito o por precios, la diferencia se lee en las conversaciones,
+ * no en un agrupado. Agregar `motivo` sería una propiedad sin pregunta.
+ */
+export function asistenteDerivado() {
+  capturar("asistente_derivado");
+}

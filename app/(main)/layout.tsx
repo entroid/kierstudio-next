@@ -1,7 +1,7 @@
 import { Navigation } from "@/components/Navigation";
 import { Footer } from "@/components/Footer";
 import { FloatingControls } from "@/components/FloatingControls";
-import { Botpress } from "@/components/Botpress";
+import { Asistente } from "@/components/Asistente";
 import { HashScroll } from "@/components/HashScroll";
 
 export default function MainLayout({
@@ -26,8 +26,8 @@ export default function MainLayout({
       {/* GLOBAL: FLOATING CONTROLS */}
       <FloatingControls />
 
-      {/* GLOBAL: BOTPRESS CHAT */}
-      <Botpress />
+      {/* GLOBAL: ASISTENTE (reemplaza a Botpress) */}
+      <Asistente />
     </>
   );
 }

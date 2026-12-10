@@ -13,6 +13,7 @@ import { projectsData } from './projectsData';
 import { presentacion } from './presentacion';
 import { consent } from './consent';
 import { legal } from './legal';
+import { asistente } from './asistente';
 
 export const en = {
     // Common elements (SEO, nav, footer, controls)
@@ -22,6 +23,7 @@ export const en = {
     controls: common.controls,
     consent,
     legal,
+    asistente,
 
     // Page sections
     hero,

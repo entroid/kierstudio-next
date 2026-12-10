@@ -1,0 +1,430 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import Image from "next/image";
+import { Send, X } from "lucide-react";
+import { useLanguage } from "./LanguageContext";
+import { asistenteAbierto, asistenteDerivado } from "@/lib/analytics";
+import {
+  MAX_CARACTERES_MENSAJE,
+  MAX_MENSAJES_SESION,
+} from "@/lib/asistente/limites";
+import { enlaceWhatsApp } from "@/lib/asistente/whatsapp";
+import { AVATAR, NOMBRE, ROL } from "@/lib/asistente/personalidad";
+
+type Mensaje = { rol: "user" | "assistant"; texto: string };
+
+type DatosEvento = {
+  d?: string;
+  derivar?: boolean;
+  enlace?: string | null;
+  mensaje?: string;
+};
+
+/**
+ * El botón rosa de `FloatingControls` no abre un chat propio: dispara este
+ * evento. Así hay un solo punto de entrada visible en todo el sitio y el
+ * widget no necesita duplicar el control flotante.
+ */
+const EVENTO_ALTERNAR = "kier:alternar-asistente";
+
+function leerEvento(bloque: string): { evento: string; datos: string } | null {
+  let evento = "";
+  let datos = "";
+  for (const linea of bloque.split("\n")) {
+    if (linea.startsWith("event:")) evento = linea.slice(6).trim();
+    else if (linea.startsWith("data:")) datos += linea.slice(5).trim();
+  }
+  return evento ? { evento, datos } : null;
+}
+
+export function Asistente() {
+  const { language, translations } = useLanguage();
+  const textos = translations.asistente;
+  const rol = ROL[language === "en" ? "en" : "es"];
+  const saludo = textos.saludo.replace("{nombre}", NOMBRE);
+
+  const [abierto, setAbierto] = useState(false);
+  const [mensajes, setMensajes] = useState<Mensaje[]>([]);
+  // Id anónimo de la pestaña: es lo que permite reconstruir la conversación en
+  // la tabla de turnos. No identifica a nadie.
+  const [sesion] = useState(() =>
+    typeof crypto !== "undefined" && "randomUUID" in crypto
+      ? crypto.randomUUID()
+      : `s-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+  );
+  const [entrada, setEntrada] = useState("");
+  const [cargando, setCargando] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [enlace, setEnlace] = useState<string | null>(null);
+  const [derivado, setDerivado] = useState(false);
+
+  const finRef = useRef<HTMLDivElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const abiertoUnaVez = useRef(false);
+  // Derivar puede pasar más de una vez en la misma charla; el evento se manda
+  // una sola vez o la tasa de derivación queda inflada.
+  const yaDerivado = useRef(false);
+
+  const alternar = useCallback(() => {
+    setAbierto((visible) => {
+      if (!visible && !abiertoUnaVez.current) {
+        abiertoUnaVez.current = true;
+        asistenteAbierto();
+      }
+      return !visible;
+    });
+  }, []);
+
+  useEffect(() => {
+    const alAlternar = () => alternar();
+    window.addEventListener(EVENTO_ALTERNAR, alAlternar);
+    return () => window.removeEventListener(EVENTO_ALTERNAR, alAlternar);
+  }, [alternar]);
+
+  useEffect(() => {
+    if (!abierto) return;
+    const alTeclear = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setAbierto(false);
+    };
+    window.addEventListener("keydown", alTeclear);
+    return () => window.removeEventListener("keydown", alTeclear);
+  }, [abierto]);
+
+  useEffect(() => {
+    finRef.current?.scrollIntoView({ block: "end", behavior: "smooth" });
+  }, [mensajes, cargando, derivado]);
+
+  // Cortar el stream si el componente se desmonta con una respuesta en curso.
+  useEffect(() => () => abortRef.current?.abort(), []);
+
+  const enviar = useCallback(
+    async (textoCrudo: string) => {
+      const texto = textoCrudo.trim().slice(0, MAX_CARACTERES_MENSAJE);
+      if (!texto || cargando) return;
+
+      const previos = mensajes;
+      const conUsuario: Mensaje[] = [...previos, { rol: "user", texto }];
+
+      setMensajes([...conUsuario, { rol: "assistant", texto: "" }]);
+      setEntrada("");
+      setError(null);
+      setCargando(true);
+
+      const controller = new AbortController();
+      abortRef.current = controller;
+      // Si el stream se corta después de `fin` (por ejemplo, la función de
+      // Vercel se apaga mientras se arma el resumen), no es un error para el
+      // usuario: la respuesta y el botón ya están en pantalla.
+      let termino = false;
+
+      try {
+        const respuesta = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ mensajes: conUsuario, idioma: language, sesion }),
+          signal: controller.signal,
+        });
+
+        if (!respuesta.ok || !respuesta.body) {
+          const datos = (await respuesta.json().catch(() => null)) as
+            | { error?: string }
+            | null;
+          throw new Error(datos?.error ?? textos.error);
+        }
+
+        const lector = respuesta.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+
+        while (true) {
+          const { done, value } = await lector.read();
+          if (done) break;
+          if (controller.signal.aborted) break;
+
+          buffer += decoder.decode(value, { stream: true });
+          const bloques = buffer.split("\n\n");
+          buffer = bloques.pop() ?? "";
+
+          for (const bloque of bloques) {
+            const leido = leerEvento(bloque);
+            if (!leido) continue;
+
+            let datos: DatosEvento;
+            try {
+              datos = JSON.parse(leido.datos) as DatosEvento;
+            } catch {
+              continue;
+            }
+
+            if (leido.evento === "t" && typeof datos.d === "string") {
+              const fragmento = datos.d;
+              setMensajes((prev) => {
+                const copia = [...prev];
+                const ultimo = copia[copia.length - 1];
+                // Puede pasar si se reinició la charla con el stream abierto:
+                // el mensaje vacío ya no está y no hay dónde escribir.
+                if (!ultimo || ultimo.rol !== "assistant") return copia;
+                copia[copia.length - 1] = {
+                  ...ultimo,
+                  texto: ultimo.texto + fragmento,
+                };
+                return copia;
+              });
+            } else if (leido.evento === "fin") {
+              termino = true;
+              // El botón ya está: no hacemos esperar el resumen para habilitar
+              // el campo otra vez.
+              setCargando(false);
+              if (datos.derivar) {
+                setDerivado(true);
+                setEnlace(datos.enlace ?? enlaceWhatsApp());
+                if (!yaDerivado.current) {
+                  yaDerivado.current = true;
+                  asistenteDerivado();
+                }
+              }
+            } else if (leido.evento === "enlace") {
+              // Llega después de `fin`: es el link con el resumen de la charla,
+              // que tarda más que el botón. Se ignora si ya empezó otro turno.
+              if (
+                abortRef.current === controller &&
+                typeof datos.enlace === "string"
+              ) {
+                setEnlace(datos.enlace);
+              }
+            } else if (leido.evento === "error") {
+              setError(datos.mensaje ?? textos.error);
+            }
+          }
+        }
+      } catch (fallo) {
+        if ((fallo as Error).name !== "AbortError" && !termino) {
+          setError(textos.error);
+        }
+      } finally {
+        setCargando(false);
+        abortRef.current = null;
+      }
+    },
+    [mensajes, cargando, language, sesion, textos.error],
+  );
+
+  const reiniciar = () => {
+    abortRef.current?.abort();
+    yaDerivado.current = false;
+    setMensajes([]);
+    setEntrada("");
+    setError(null);
+    setEnlace(null);
+    setDerivado(false);
+  };
+
+  if (!abierto) return null;
+
+  const enviados = mensajes.filter((m) => m.rol === "user").length;
+  const alcanzoLimite = enviados >= MAX_MENSAJES_SESION;
+  const escribiendo =
+    cargando && mensajes[mensajes.length - 1]?.texto.length === 0;
+
+  return (
+    <div
+      id="asistente-kier"
+      role="dialog"
+      aria-label={`${NOMBRE}, ${rol}`}
+      className="fixed z-[70] right-4 sm:right-6 bottom-24 w-[calc(100vw-2rem)] max-w-[380px] h-[min(70vh,540px)] flex flex-col overflow-hidden rounded-2xl border border-black/10 dark:border-white/10 bg-white dark:bg-[#111111] shadow-2xl"
+    >
+      {/* Encabezado */}
+      <div className="flex items-start justify-between gap-3 px-4 py-3 border-b border-black/10 dark:border-white/10">
+        <div className="flex items-center gap-2.5">
+          {AVATAR ? (
+            <Image
+              src={AVATAR}
+              alt={NOMBRE}
+              width={36}
+              height={36}
+              className="w-9 h-9 shrink-0 rounded-full object-cover"
+            />
+          ) : (
+            <div
+              aria-hidden="true"
+              className="w-9 h-9 shrink-0 rounded-full bg-[#D52169] flex items-center justify-center"
+            >
+              <span
+                className="font-archivo text-[0.9375rem] text-white"
+                style={{ fontWeight: 700 }}
+              >
+                {NOMBRE.charAt(0)}
+              </span>
+            </div>
+          )}
+          <div>
+            <p
+              className="font-archivo text-[0.9375rem] leading-tight text-[#28292D] dark:text-white"
+              style={{ fontWeight: 700 }}
+            >
+              {NOMBRE}
+            </p>
+            <p className="font-archivo text-[0.75rem] text-[#28292D]/60 dark:text-white/50 mt-0.5">
+              {rol}
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => setAbierto(false)}
+          aria-label={textos.cerrar}
+          className="shrink-0 w-8 h-8 -mr-1 -mt-1 flex items-center justify-center rounded-full text-[#28292D]/50 hover:text-[#28292D] dark:text-white/50 dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/10 transition-colors cursor-pointer"
+        >
+          <X size={16} />
+        </button>
+      </div>
+
+      {/* Conversación */}
+      <div
+        className="flex-1 overflow-y-auto px-4 py-4 space-y-3"
+        aria-live="polite"
+      >
+        <p className="max-w-[92%] rounded-2xl rounded-tl-sm bg-[#F5F5F5] dark:bg-[#1d1d1d] px-3.5 py-2.5 font-archivo text-[0.875rem] leading-relaxed text-[#28292D] dark:text-white whitespace-pre-wrap">
+          {saludo}
+        </p>
+
+        {mensajes.map((mensaje, indice) =>
+          mensaje.rol === "user" ? (
+            <p
+              key={indice}
+              className="ml-auto max-w-[92%] rounded-2xl rounded-tr-sm bg-[#D52169] px-3.5 py-2.5 font-archivo text-[0.875rem] leading-relaxed text-white whitespace-pre-wrap"
+            >
+              {mensaje.texto}
+            </p>
+          ) : mensaje.texto ? (
+            <p
+              key={indice}
+              className="max-w-[92%] rounded-2xl rounded-tl-sm bg-[#F5F5F5] dark:bg-[#1d1d1d] px-3.5 py-2.5 font-archivo text-[0.875rem] leading-relaxed text-[#28292D] dark:text-white whitespace-pre-wrap"
+            >
+              {mensaje.texto}
+            </p>
+          ) : null,
+        )}
+
+        {escribiendo && (
+          <div className="flex items-center gap-1.5 px-2 py-1">
+            {[0, 150, 300].map((retraso) => (
+              <span
+                key={retraso}
+                className="w-1.5 h-1.5 rounded-full bg-[#28292D]/40 dark:bg-white/40 animate-pulse"
+                style={{ animationDelay: `${retraso}ms` }}
+              />
+            ))}
+            <span className="sr-only">{textos.escribiendo}</span>
+          </div>
+        )}
+
+        {mensajes.length === 0 && (
+          <div className="pt-1 space-y-2">
+            {textos.sugerencias.map((sugerencia) => (
+              <button
+                key={sugerencia}
+                type="button"
+                onClick={() => void enviar(sugerencia)}
+                className="w-full text-left rounded-xl border border-black/10 dark:border-white/15 px-3 py-2 font-archivo text-[0.8125rem] text-[#28292D]/80 dark:text-white/70 hover:border-[#D52169] hover:text-[#D52169] dark:hover:text-[#D52169] transition-colors cursor-pointer"
+              >
+                {sugerencia}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {derivado && (
+          <div className="rounded-xl border border-[#D52169]/30 bg-[#D52169]/5 px-3.5 py-3">
+            <p
+              className="font-archivo text-[0.8125rem] text-[#28292D] dark:text-white"
+              style={{ fontWeight: 600 }}
+            >
+              {textos.ctaTitulo}
+            </p>
+            <p className="font-archivo text-[0.75rem] text-[#28292D]/60 dark:text-white/50 mt-1">
+              {textos.ctaNota}
+            </p>
+            <a
+              href={enlace ?? enlaceWhatsApp()}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-2.5 inline-flex items-center justify-center rounded-lg bg-[#D52169] px-3.5 py-2 font-archivo text-[0.8125rem] text-white hover:bg-[#28292D] transition-colors"
+              style={{ fontWeight: 600 }}
+            >
+              {textos.ctaBoton}
+            </a>
+          </div>
+        )}
+
+        {error && (
+          <p className="font-archivo text-[0.75rem] text-[#D52169]">{error}</p>
+        )}
+
+        <div ref={finRef} />
+      </div>
+
+      {/* Entrada */}
+      <div className="border-t border-black/10 dark:border-white/10 px-3 py-2.5">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void enviar(entrada);
+          }}
+          className="flex items-end gap-2"
+        >
+          <textarea
+            value={entrada}
+            onChange={(e) => setEntrada(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                void enviar(entrada);
+              }
+            }}
+            rows={1}
+            maxLength={MAX_CARACTERES_MENSAJE}
+            disabled={alcanzoLimite}
+            placeholder={
+              alcanzoLimite ? textos.limite : textos.placeholder
+            }
+            aria-label={textos.placeholder}
+            className="flex-1 resize-none rounded-xl border border-black/10 dark:border-white/15 bg-transparent px-3 py-2 font-archivo text-[0.875rem] text-[#28292D] dark:text-white placeholder:text-[#28292D]/40 dark:placeholder:text-white/30 focus:outline-none focus:border-[#D52169] disabled:opacity-60"
+          />
+          <button
+            type="submit"
+            disabled={!entrada.trim() || cargando || alcanzoLimite}
+            aria-label={textos.enviar}
+            className="shrink-0 w-9 h-9 flex items-center justify-center rounded-xl bg-[#D52169] text-white hover:bg-[#28292D] disabled:opacity-40 disabled:hover:bg-[#D52169] transition-colors cursor-pointer disabled:cursor-default"
+          >
+            <Send size={15} />
+          </button>
+        </form>
+
+        <div className="mt-1.5 flex items-center justify-between gap-3">
+          <span className="font-archivo text-[0.625rem] text-[#28292D]/40 dark:text-white/30">
+            {textos.aviso}
+          </span>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={reiniciar}
+              className="font-archivo text-[0.625rem] text-[#28292D]/50 dark:text-white/40 hover:text-[#D52169] dark:hover:text-[#D52169] transition-colors cursor-pointer"
+            >
+              {textos.reiniciar}
+            </button>
+            <a
+              href={enlaceWhatsApp()}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-archivo text-[0.625rem] text-[#28292D]/50 dark:text-white/40 hover:text-[#D52169] dark:hover:text-[#D52169] transition-colors"
+            >
+              {textos.humano}
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

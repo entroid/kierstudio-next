@@ -122,7 +122,7 @@ debt. Don't add one speculatively — see [§9](#9-analytics--consent).
 | Forms | React Hook Form 7 + native `FormData` | Contact form posts via `fetch` to formsubmit.co. |
 | Icons | `lucide-react` | `optimizePackageImports` enabled in `next.config.mjs`. |
 | Analytics | **PostHog** (`posthog-js`) | Production only — see [§9](#9-analytics--consent). |
-| Chat | **Botpress** | Loaded by `components/Botpress.tsx`. |
+| Chat | **Asistente propio** | `components/Asistente.tsx` + `app/api/chat/route.ts` (Gemini por REST). Ver `lib/asistente/README.md`. |
 | Misc | `clsx`, `tailwind-merge`, `class-variance-authority`, `embla-carousel-react`, `recharts`, `sonner` | |
 
 **Not installed, on purpose**: Google Analytics. `analytics/README.md` records this as a
@@ -141,7 +141,7 @@ kierstudio-next/
 │   ├── performance.css               # Scroll-behavior, scroll-margin, reduced-motion
 │   ├── robots.ts / sitemap.ts        # Generated route handlers
 │   ├── providers.tsx                 # ⚠ UNUSED — see §14
-│   ├── (main)/                       # Main site (Nav + Footer + FloatingControls + Botpress)
+│   ├── (main)/                       # Main site (Nav + Footer + FloatingControls + Asistente)
 │   │   ├── layout.tsx
 │   │   ├── page.tsx                  # The one-pager home
 │   │   ├── trabajos/[slug]/page.tsx  # Prerendered case pages
@@ -158,7 +158,7 @@ kierstudio-next/
 │   ├── LanguageContext.tsx           # i18n state
 │   ├── ThemeContext.tsx              # Dark mode + accessibility settings
 │   ├── Navigation.tsx  Footer.tsx  FloatingControls.tsx  HashScroll.tsx
-│   ├── ConsentBanner.tsx  PostHogProvider.tsx  SeccionVista.tsx  Botpress.tsx
+│   ├── ConsentBanner.tsx  PostHogProvider.tsx  SeccionVista.tsx  Asistente.tsx
 │   └── projects/ProjectCase.tsx      # Case-study page body
 ├── translations/
 │   ├── en/ es/                       # 15 modules each — see §7
@@ -280,7 +280,7 @@ invisible for Spanish queries.
 
 ### Structure
 
-`translations/{en,es}/` each hold 15 modules combined by `index.ts`:
+`translations/{en,es}/` each hold 16 modules combined by `index.ts`:
 `common` (nav/footer/controls), `hero`, `services`, `contact` (exported as `cta`), `about`,
 `partners`, `projects`, `process`, `testimonials`, `projectsData`, `accounting`,
 `saludybienestar`, `presentacion`, `consent`, `legal`.
@@ -329,9 +329,11 @@ Pageviews are captured manually on route change (`capture_pageview: false`), ins
 
 Env: `NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN`, `NEXT_PUBLIC_POSTHOG_HOST` (in `.env.local`).
 
-### The five events — `lib/analytics.ts`
+### The events — `lib/analytics.ts`
 
-Deliberately **five**. Each answers one question; a new event needs a new question.
+Cada evento responde una pregunta; un evento sin pregunta es deuda. Desde el asistente
+web (2026-12) son **siete**: los dos nuevos existen para responder una sola cosa —si el
+asistente resuelve o deriva—, y no llevan propiedades a propósito.
 
 | Event | Properties | Question |
 |---|---|---|
@@ -340,6 +342,8 @@ Deliberately **five**. Each answers one question; a new event needs a new questi
 | `contacto_enviado` | `origen` | How many finish? |
 | `proyecto_abierto` | `proyecto`, `origen` | Which case is seen, and how did they arrive? |
 | `salida_externa` | `canal`, `origen` | Who left to write on WhatsApp? |
+| `asistente_abierto` | — (una vez por sesión) | ¿Cuánta gente abre el asistente? Es el denominador. |
+| `asistente_derivado` | — | De los que lo abren, ¿cuántos terminan hablando con una persona? |
 
 Implementation notes that aren't obvious:
 
@@ -439,6 +443,7 @@ Conventions:
 | `cerebro/` | **Second brain del estudio** — empresa, oferta y precio, clientes, SOPs, decisiones | **No versionado** (`.gitignore`): el repo es público. Sólo copia local. Empezá por `cerebro/AGENTS.md`. |
 | `TRANSLATIONS_GUIDE.md` | i18n editing guide | ⚠ Partly stale — see §14 |
 | `.agents/skills/contact-xray/` | Internal prospecting skill (scoring, research, report builder) | Load via the skill tool, not by hand |
+| `lib/asistente/README.md` | Asistente web: contexto, reglas, variables y límites | Leer antes de tocar el asistente o su contexto |
 
 **Reading rules for numbers** (`analytics/README.md`): never a percentage without its N
 ("3 de 18", not "17%"); quantitative for *where*, qualitative (session replay) for *why*;

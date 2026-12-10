@@ -97,7 +97,10 @@ export function FloatingControls() {
           transition={{ delay: 0.6, duration: 0.3 }}
         >
           <motion.button
-            id="bp-toggle-chat"
+            type="button"
+            onClick={() =>
+              window.dispatchEvent(new Event("kier:alternar-asistente"))
+            }
             initial={{ scale: 1 }}
             animate={chatControls}
             whileHover={{
@@ -106,7 +109,8 @@ export function FloatingControls() {
             }}
             whileTap={{ scale: 0.9 }}
             className="w-14 h-14 bg-[#D52169] hover:bg-[#28292D] rounded-full shadow-2xl flex items-center justify-center transition-colors duration-300 cursor-pointer"
-            aria-label="Toggle chat"
+            aria-label={t("controls.toggleChat")}
+            aria-controls="asistente-kier"
           >
             <MessageSquare className="text-white" size={24} />
           </motion.button>
